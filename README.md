@@ -1,20 +1,20 @@
-# Copilot Usage for Oh My Pi
+# OMP Copilot Usage
 
-Shows the active GitHub Copilot account’s monthly quota in [Oh My Pi](https://omp.sh), for example `Copilot mo 9,698/10,000 credits` (remaining/total). On older Copilot plans it shows premium requests used unless you configure `segments`. This is the account’s usage, not the current session’s spend.
+Shows the active GitHub Copilot account’s monthly quota in [OMP](https://omp.sh), for example `Copilot mo 9,698/10,000 credits` (remaining/total). On older Copilot plans it shows premium requests used unless you configure `segments`. This is the account’s usage, not the current session’s spend.
 
 ## Install
 
-With OMP 19.4 or newer in the 19.x series, run this from the checkout and restart OMP:
+With OMP 19.4 or newer in the 19.x series, link the checkout with the full path and restart OMP:
 
 ```sh
-omp plugin link "$PWD"
+omp plugin link /absolute/path/to/omp-copilot-usage
 ```
 
 Select a `github-copilot` model. The extension uses OMP’s usage-reporting API and cached data; it does not read tokens or make model requests. It checks for account or provider changes every two seconds and refreshes the report every five minutes. It hides the readout when you switch away from Copilot, no monthly data is available, or multiple reports cannot be matched to the active account. If routing has not identified an account yet, it uses the report only when there is exactly one Copilot account report.
 
 ## Configure
 
-Create `$XDG_CONFIG_HOME/copilot-usage/config.json`, or `~/.config/copilot-usage/config.json` if `XDG_CONFIG_HOME` is unset or empty. Restart OMP after editing. All settings are optional; the defaults are:
+Create `$XDG_CONFIG_HOME/omp-copilot-usage/config.json`, or `~/.config/omp-copilot-usage/config.json` if `XDG_CONFIG_HOME` is unset or empty. Restart OMP after editing. All settings are optional; the defaults are:
 
 ```json
 {

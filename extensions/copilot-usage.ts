@@ -5,6 +5,7 @@ import type { UsageReport } from "@oh-my-pi/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
 const PROVIDER = "github-copilot";
+const CONFIG_DIR = "omp-copilot-usage";
 const STATUS = "copilot-usage";
 const REFRESH_MS = 5 * 60_000;
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -16,7 +17,7 @@ type Account = { credentialId?: number; accountId?: string; email?: string };
 function readConfig() {
     let config: { enabled?: unknown; segments?: unknown } | undefined;
     try {
-        const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), STATUS, "config.json");
+        const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), CONFIG_DIR, "config.json");
         const data: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
         if (data && typeof data === "object" && !Array.isArray(data)) config = data;
     } catch {

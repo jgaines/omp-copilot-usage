@@ -8,7 +8,7 @@ import type { UsageReport } from "@oh-my-pi/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import copilotUsage from "../extensions/copilot-usage.ts";
 
-const configRoot = mkdtempSync(join(tmpdir(), "copilot-usage-"));
+const configRoot = mkdtempSync(join(tmpdir(), "omp-copilot-usage-"));
 const xdg = join(configRoot, "xdg");
 const home = join(configRoot, "home");
 const savedEnv = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, HOME: process.env.HOME };
@@ -24,7 +24,7 @@ after(() => {
     rmSync(configRoot, { recursive: true, force: true });
 });
 function configPath(root: string, text: string) {
-    const dir = join(root, "copilot-usage");
+    const dir = join(root, "omp-copilot-usage");
     mkdirSync(dir, { recursive: true });
     const path = join(dir, "config.json");
     writeFileSync(path, text);
