@@ -18,17 +18,16 @@ Create `$XDG_CONFIG_HOME/copilot-usage/config.json`, or `~/.config/copilot-usage
 
 ```json
 {
-  "showStatusBar": true,
-  "showBelowInput": false,
+  "enabled": true,
   "segments": ["Copilot mo ", "credits_left", "/", "credits_total", " credits"]
 }
 ```
 
-`showStatusBar` publishes to OMP’s shared extension status. For inline placement, use OMP’s `statusLine.preset: custom` and include `status` in `statusLine.leftSegments` or `statusLine.rightSegments`. OMP can also show that same status on a separate hook row, depending on the composer layout. To keep it inline only, set OMP’s `statusLine.showHookStatus` to `false`; that setting affects all extension hook rows, not their inline segments.
+`enabled` controls the readout. When false, the extension clears its output and does not fetch usage reports.
 
-`showBelowInput` adds a separate widget directly below the editor. Set `showStatusBar` to `false` and `showBelowInput` to `true` for the widget only. Set both to `false` to disable the readout entirely.
+The readout publishes to OMP’s shared extension status. For inline placement, use OMP’s `statusLine.preset: custom` and include `status` in `statusLine.leftSegments` or `statusLine.rightSegments`. OMP can also show that same status on a separate hook row, depending on the composer layout. To keep it inline only, set OMP’s `statusLine.showHookStatus` to `false`; that setting affects all extension hook rows, not their inline segments.
 
-`segments` is one JSON array shared by both outputs. Entries matching the tokens below are replaced; everything else is literal text, including spaces and punctuation. Entries are joined with no separator. An empty array hides the readout.
+`segments` is one JSON array. Entries matching the tokens below are replaced; everything else is literal text, including spaces and punctuation. Entries are joined with no separator. An empty array hides the readout.
 
 | Token | Output |
 | --- | --- |

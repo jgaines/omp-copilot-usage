@@ -44,14 +44,14 @@ const report = (credentialId: number, used: number, unit: "credits" | "requests"
     }],
 });
 
-function session(reports: () => Promise<UsageReport[] | null>) {
+function session(reports: () => Promise<UsageReport[] | null>, initial?: { status?: string; belowInput?: string }) {
     const hooks = new Map<string, () => void>();
     const state = {
         provider,
         credentialId: undefined as number | undefined,
         accountId: undefined as string | undefined,
-        status: undefined as string | undefined,
-        belowInput: undefined as string | undefined,
+        status: initial?.status,
+        belowInput: initial?.belowInput,
         calls: 0,
     };
     let tick: (() => Promise<void>) | undefined;
@@ -147,10 +147,9 @@ test("does not publish a late report after shutdown", async () => {
     assert.equal(state.status, undefined);
 });
 
-test("uses XDG config over home config and renders all tokens on both surfaces", async t => {
-    const homeConfig = configPath(join(home, ".config"), '{"showStatusBar":false}');
+test("uses XDG config over home config and renders all tokens", async t => {
+    const homeConfig = configPath(join(home, ".config"), '{"enabled":false}');
     const xdgConfig = configPath(xdg, '\ufeff' + JSON.stringify({
-        showBelowInput: true,
         segments: ["credits_left", "/", "credits_total", " credit(s); used ", "credits_used", "; ",
             "percent_left", " left, ", "percent_used", " used; ", "dollars_left", "/", "dollars_total",
             " left; ", "dollars_used", " used"],
@@ -162,35 +161,37 @@ test("uses XDG config over home config and renders all tokens on both surfaces",
     await setImmediate();
     const expected = "9,795.75/10,099 credit(s); used 304; 96.9% left, 3.1% used; $97/$100.99 left; $4 used";
     assert.equal(state.status, expected);
-    assert.equal(state.belowInput, expected);
+    assert.equal(state.belowInput, undefined);
     shutdown();
     assert.equal(state.status, undefined);
     assert.equal(state.belowInput, undefined);
 });
 
-test("uses home config when XDG is unset and can show only below the input", async t => {
+test("uses home config when XDG is unset", async t => {
     delete process.env.XDG_CONFIG_HOME;
-    const path = configPath(join(home, ".config"), '{"showStatusBar":false,"showBelowInput":true,"segments":["Left: ","percent_left"]}');
+    const path = configPath(join(home, ".config"), '{"segments":["Left: ","percent_left"]}');
     t.after(() => { process.env.XDG_CONFIG_HOME = xdg; rmSync(path); });
     const { state, tick } = session(async () => [report(1, 300)]);
     await setImmediate();
-    assert.equal(state.status, undefined);
-    assert.equal(state.belowInput, "Left: 97.0%");
+    assert.equal(state.status, "Left: 97.0%");
+    assert.equal(state.belowInput, undefined);
     state.provider = "openai";
     await tick();
-    assert.equal(state.belowInput, undefined);
+    assert.equal(state.status, undefined);
 });
 
-test("does not fetch when both outputs are disabled", async t => {
-    const path = configPath(xdg, '{"showStatusBar":false,"showBelowInput":false}');
+test("clears disabled output without fetching", async t => {
+    const path = configPath(xdg, '{"enabled":false}');
     t.after(() => rmSync(path));
-    const { state } = session(async () => [report(1, 300)]);
+    const { state } = session(async () => [report(1, 300)], { status: "stale", belowInput: "stale" });
     await setImmediate();
+    assert.equal(state.status, undefined);
+    assert.equal(state.belowInput, undefined);
     assert.equal(state.calls, 0);
 });
 
 test("invalid config and invalid fields use defaults", async t => {
-    for (const text of ['{"segments":', '{"segments":["ignored",1],"showStatusBar":0,"showBelowInput":"true"}']) {
+    for (const text of ['{"segments":', '{"segments":["ignored",1],"enabled":0}']) {
         await t.test(text, async t => {
             const path = configPath(xdg, text);
             t.after(() => rmSync(path));

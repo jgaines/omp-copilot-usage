@@ -14,7 +14,7 @@ const CREDITS_PER_DOLLAR = 100;
 type Account = { credentialId?: number; accountId?: string; email?: string };
 
 function readConfig() {
-    let config: { showStatusBar?: unknown; showBelowInput?: unknown; segments?: unknown } | undefined;
+    let config: { enabled?: unknown; segments?: unknown } | undefined;
     try {
         const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), STATUS, "config.json");
         const data: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
@@ -24,8 +24,7 @@ function readConfig() {
     }
     const segments = config?.segments;
     return {
-        showStatusBar: config?.showStatusBar !== false,
-        showBelowInput: config?.showBelowInput === true,
+        enabled: config?.enabled !== false,
         segments: Array.isArray(segments) && segments.every(segment => typeof segment === "string")
             ? segments : DEFAULT_SEGMENTS,
     };
@@ -88,8 +87,12 @@ export default function copilotUsage(pi: ExtensionAPI): void {
     const start = (_event: unknown, ctx: ExtensionContext) => {
         stop?.();
         if (ctx.mode !== "tui" || ctx.agent.kind !== "main") return;
-        const { showStatusBar, showBelowInput, segments } = readConfig();
-        if ((!showStatusBar && !showBelowInput) || segments.length === 0) return;
+        const { enabled, segments } = readConfig();
+        ctx.ui.setWidget(STATUS, undefined, { placement: "belowEditor" });
+        if (!enabled || segments.length === 0) {
+            ctx.ui.setStatus(STATUS, undefined);
+            return;
+        }
 
         const auth = ctx.modelRegistry.authStorage;
         const lifetime = new AbortController();
@@ -100,8 +103,7 @@ export default function copilotUsage(pi: ExtensionAPI): void {
         const display = (text: string | undefined) => {
             if (displayed === text) return;
             displayed = text;
-            if (showStatusBar) ctx.ui.setStatus(STATUS, text);
-            if (showBelowInput) ctx.ui.setWidget(STATUS, text === undefined ? undefined : [text], { placement: "belowEditor" });
+            ctx.ui.setStatus(STATUS, text);
         };
         const target = () => {
             if (ctx.models.current()?.provider !== PROVIDER) return;
