@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { UsageReport } from "@oh-my-pi/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
@@ -5,10 +8,30 @@ const PROVIDER = "github-copilot";
 const STATUS = "copilot-usage";
 const REFRESH_MS = 5 * 60_000;
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const DEFAULT_SEGMENTS = ["Copilot mo ", "credits_left", "/", "credits_total", " credits"];
+const CREDITS_PER_DOLLAR = 100;
 
 type Account = { credentialId?: number; accountId?: string; email?: string };
 
-function monthlyStatus(reports: UsageReport[] | null, account: Account): string | undefined {
+function readConfig() {
+    let config: { showStatusBar?: unknown; showBelowInput?: unknown; segments?: unknown } | undefined;
+    try {
+        const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), STATUS, "config.json");
+        const data: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+        if (data && typeof data === "object" && !Array.isArray(data)) config = data;
+    } catch {
+        // Missing or unreadable config keeps the defaults.
+    }
+    const segments = config?.segments;
+    return {
+        showStatusBar: config?.showStatusBar !== false,
+        showBelowInput: config?.showBelowInput === true,
+        segments: Array.isArray(segments) && segments.every(segment => typeof segment === "string")
+            ? segments : DEFAULT_SEGMENTS,
+    };
+}
+
+function monthlyStatus(reports: UsageReport[] | null, account: Account, segments: readonly string[]): string | undefined {
     const copilot = reports?.filter(report => report.provider === PROVIDER);
     if (!copilot) return;
     const matches = copilot.filter(({ metadata }) => {
@@ -32,10 +55,32 @@ function monthlyStatus(reports: UsageReport[] | null, account: Account): string 
         limit.id === "copilot:premium" && limit.scope.windowId === "monthly",
     )?.amount;
     if (!amount || (amount.unit !== "credits" && amount.unit !== "requests")) return;
-    const { used, limit } = amount;
+    const { used } = amount;
     if (used === undefined || !Number.isFinite(used) || used < 0) return;
-    const total = limit !== undefined && Number.isFinite(limit) && limit > 0 ? `/${number.format(limit)}` : "";
-    return `Copilot mo ${number.format(used)}${total} ${amount.unit}`;
+    const total = amount.limit !== undefined && Number.isFinite(amount.limit) && amount.limit > 0
+        ? amount.limit : undefined;
+    const isCredits = amount.unit === "credits";
+    if (!isCredits && segments === DEFAULT_SEGMENTS) {
+        return `Copilot mo ${number.format(used)}${total === undefined ? "" : `/${number.format(total)}`} requests`;
+    }
+    const left = total === undefined ? undefined : Math.max(0, total - used);
+    // Rounding used up also rounds its complement down, without subtracting nearly equal fractions.
+    const usedTenths = total === undefined ? undefined : Math.ceil(used * 1_000 / total);
+    let text = "";
+    for (const segment of segments) {
+        switch (segment) {
+            case "credits_left": text += left === undefined ? "—" : number.format(left); break;
+            case "credits_total": text += total === undefined ? "—" : number.format(total); break;
+            case "credits_used": text += number.format(Math.ceil(used)); break;
+            case "percent_left": text += usedTenths === undefined ? "—" : `${(Math.max(0, 1_000 - usedTenths) / 10).toFixed(1)}%`; break;
+            case "percent_used": text += usedTenths === undefined ? "—" : `${(usedTenths / 10).toFixed(1)}%`; break;
+            case "dollars_left": text += isCredits && left !== undefined ? `$${number.format(Math.floor(left / CREDITS_PER_DOLLAR))}` : "—"; break;
+            case "dollars_used": text += isCredits ? `$${number.format(Math.ceil(used / CREDITS_PER_DOLLAR))}` : "—"; break;
+            case "dollars_total": text += isCredits && total !== undefined ? `$${number.format(total / CREDITS_PER_DOLLAR)}` : "—"; break;
+            default: text += segment;
+        }
+    }
+    return text || undefined;
 }
 
 export default function copilotUsage(pi: ExtensionAPI): void {
@@ -43,6 +88,8 @@ export default function copilotUsage(pi: ExtensionAPI): void {
     const start = (_event: unknown, ctx: ExtensionContext) => {
         stop?.();
         if (ctx.mode !== "tui" || ctx.agent.kind !== "main") return;
+        const { showStatusBar, showBelowInput, segments } = readConfig();
+        if ((!showStatusBar && !showBelowInput) || segments.length === 0) return;
 
         const auth = ctx.modelRegistry.authStorage;
         const lifetime = new AbortController();
@@ -53,7 +100,8 @@ export default function copilotUsage(pi: ExtensionAPI): void {
         const display = (text: string | undefined) => {
             if (displayed === text) return;
             displayed = text;
-            ctx.ui.setStatus(STATUS, text);
+            if (showStatusBar) ctx.ui.setStatus(STATUS, text);
+            if (showBelowInput) ctx.ui.setWidget(STATUS, text === undefined ? undefined : [text], { placement: "belowEditor" });
         };
         const target = () => {
             if (ctx.models.current()?.provider !== PROVIDER) return;
@@ -80,7 +128,7 @@ export default function copilotUsage(pi: ExtensionAPI): void {
                     signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
                 });
                 if (!lifetime.signal.aborted && target()?.key === active.key) {
-                    display(monthlyStatus(reports, active.account));
+                    display(monthlyStatus(reports, active.account, segments));
                 }
             } catch {
                 // A failed refresh leaves the last report for this account visible until the next poll.
